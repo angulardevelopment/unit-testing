@@ -14,28 +14,26 @@ describe('AppComponent', () => {
 
   beforeEach(() => {
     TestBed.configureTestingModule({
-      imports: [
-      //   RouterTestingModule.withRoutes(
-      //     [{
-      //     path: 'prova/:routingParam',
-      //     component: AppComponent
-      //   }
-      // ])
-      RouterTestingModule
-      ],
-      declarations: [
+    imports: [
+        //   RouterTestingModule.withRoutes(
+        //     [{
+        //     path: 'prova/:routingParam',
+        //     component: AppComponent
+        //   }
+        // ])
+        RouterTestingModule,
         AppComponent
-      ],
-      providers: [
+    ],
+    providers: [
         // Location
         // {provide: Router, useValue: routerMock}
-        {provide: ActivatedRoute,
-        useValue: {
-          params: {},
-          firstChild: ''
-        }},
-      ]
-    }).compileComponents();
+        { provide: ActivatedRoute,
+            useValue: {
+                params: {},
+                firstChild: ''
+            } },
+    ]
+}).compileComponents();
   });
   beforeEach(() => {
     fixture = TestBed.createComponent(AppComponent);

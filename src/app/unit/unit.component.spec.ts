@@ -27,11 +27,11 @@ describe('UnitComponent', () => {
     serviceSpy.saveValue.and.returnValue(of([mockData]));
 
     await TestBed.configureTestingModule({
-      declarations: [UnitComponent],
-      providers: [
-        {provide: UnitService, useValue: serviceSpy}
-      ]
-    }).compileComponents();
+    imports: [UnitComponent],
+    providers: [
+        { provide: UnitService, useValue: serviceSpy }
+    ]
+}).compileComponents();
   });
 
   beforeEach(() => {
