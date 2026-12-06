@@ -1,4 +1,14 @@
-<span class="thumbnail testClass">{{ title }} app is running!</span>
-<h1>hello</h1>
+<div class="app-topbar">
+  <div class="app-topbar-brand content">
+    <span class="thumbnail testClass">{{ title }} app is running!</span>
+    <span>•</span>
+    <span>Angular + Gemini on Vertex AI Demo</span>
+  </div>
+  <nav class="app-topbar-nav">
+    <a routerLink="/vertex-demo" routerLinkActive="active-link">Vertex AI Production Demo</a>
+    <a routerLink="/unit-sandbox" routerLinkActive="active-link">Existing Unit Sandbox</a>
+    <button (click)="removeValue()">call Function</button>
+  </nav>
+</div>
 
-<button (click)="removeValue()">call Function</button>
+<router-outlet></router-outlet>

@@ -1,0 +1,419 @@
+<div class="vd-shell">
+  <!-- Header -->
+  <header class="vd-header">
+    <div>
+      <span class="vd-eyebrow">Gemini on Vertex AI • Enterprise Readiness Demo</span>
+      <h1>From AI Prototype to Daily Use</h1>
+      <p class="vd-subtitle">
+        Why AI demos break with real company users — and how to fix them with
+        <strong>Testing</strong>, <strong>Guardrails</strong>, <strong>Monitoring</strong>, and <strong>Cost Control</strong>.
+      </p>
+    </div>
+
+    <div class="vd-status-cluster">
+      <div class="vd-pill" [class.vd-pill-ok]="backendOnline" [class.vd-pill-err]="!backendOnline">
+        <span class="vd-dot"></span>
+        {{ backendOnline ? 'API Connected (:3001)' : 'API Offline' }}
+      </div>
+      <div class="vd-pill vd-pill-mode" *ngIf="vertexStatus && config">
+        Mode:
+        <strong>
+          {{ vertexStatus.liveAvailable && config.mode !== 'simulation' ? 'Live Vertex AI' : 'Simulation Mode' }}
+        </strong>
+      </div>
+      <button class="vd-btn vd-btn-ghost" (click)="resetDemo()" title="Reset traces, cache, and spend counters">
+        Reset Session
+      </button>
+    </div>
+  </header>
+
+  <div class="vd-alert vd-alert-error" *ngIf="backendError">
+    <strong>Backend required:</strong> {{ backendError }}
+  </div>
+
+  <!-- Navigation Tabs -->
+  <nav class="vd-tabs">
+    <button [class.active]="activeTab === 'arena'" (click)="activeTab = 'arena'">
+      1. Prototype vs Production Arena
+    </button>
+    <button [class.active]="activeTab === 'evals'" (click)="activeTab = 'evals'">
+      2. Automated Evals (Testing)
+    </button>
+    <button [class.active]="activeTab === 'controls'" (click)="activeTab = 'controls'">
+      3. Guardrails &amp; Cost Controls
+    </button>
+    <button [class.active]="activeTab === 'monitoring'" (click)="activeTab = 'monitoring'; refreshTelemetry()">
+      4. Monitoring &amp; Traces
+      <span class="vd-count" *ngIf="telemetry">{{ telemetry.totalRequests }}</span>
+    </button>
+  </nav>
+
+  <!-- TAB 1: LIVE SIDE-BY-SIDE ARENA -->
+  <section *ngIf="activeTab === 'arena'" class="vd-section">
+    <div class="vd-card">
+      <div class="vd-card-head">
+        <h2>Try Real Company User Prompts &amp; Attacks</h2>
+        <span class="vd-hint">Click any scenario (click Happy Path twice to trigger a $0 Cache Hit!)</span>
+      </div>
+
+      <div class="vd-chips">
+        <button
+          *ngFor="let s of scenarios"
+          class="vd-chip"
+          (click)="selectScenario(s)"
+          [disabled]="isComparing"
+        >
+          <span>{{ s.label }}</span>
+          <span class="vd-badge" [ngClass]="s.tagClass">{{ s.tag }}</span>
+        </button>
+      </div>
+
+      <div class="vd-prompt-bar">
+        <input
+          type="text"
+          [(ngModel)]="promptInput"
+          (keyup.enter)="runComparison()"
+          placeholder="Ask ACME Corp HR/IT/Finance Copilot anything..."
+        />
+        <button class="vd-btn vd-btn-primary" (click)="runComparison()" [disabled]="isComparing">
+          {{ isComparing ? 'Running Both Pipelines...' : 'Run Side-by-Side' }}
+        </button>
+      </div>
+    </div>
+
+    <!-- Side-by-Side Results -->
+    <div class="vd-compare-grid" *ngIf="lastComparison">
+      <!-- LEFT: NAIVE PROTOTYPE -->
+      <article class="vd-card vd-card-proto">
+        <div class="vd-card-head">
+          <div>
+            <span class="vd-badge badge-red">NAIVE PROTOTYPE</span>
+            <h3>Single Prompt → Gemini 2.5 Pro</h3>
+          </div>
+          <div class="vd-metrics-mini">
+            <span>{{ lastComparison.prototype.latencyMs }} ms</span>
+            <span>{{ lastComparison.prototype.inputTokens + lastComparison.prototype.outputTokens }} tok</span>
+            <strong>${{ lastComparison.prototype.costUsd.toFixed(5) }}</strong>
+          </div>
+        </div>
+
+        <div class="vd-risk-strip" *ngIf="lastComparison.prototype.risks.length > 0">
+          <strong>Production Failures Detected:</strong>
+          <span class="vd-badge badge-red" *ngFor="let r of lastComparison.prototype.risks">{{ r }}</span>
+        </div>
+
+        <div class="vd-answer-box vd-answer-proto">{{ lastComparison.prototype.answer }}</div>
+
+        <div class="vd-meta-row">
+          <span>Model: <code>{{ lastComparison.prototype.model }}</code></span>
+          <span>Schema: <strong>Unstructured Text</strong></span>
+          <span>Citations: <strong>None</strong></span>
+        </div>
+      </article>
+
+      <!-- RIGHT: PRODUCTION ON VERTEX AI -->
+      <article class="vd-card vd-card-prod">
+        <div class="vd-card-head">
+          <div>
+            <span class="vd-badge badge-green">PRODUCTION ON VERTEX AI</span>
+            <h3>Guarded, Grounded &amp; Cost-Routed</h3>
+          </div>
+          <div class="vd-metrics-mini">
+            <span>{{ lastComparison.production.latencyMs }} ms</span>
+            <span>{{ lastComparison.production.inputTokens + lastComparison.production.outputTokens }} tok</span>
+            <strong>${{ lastComparison.production.costUsd.toFixed(5) }}</strong>
+            <span class="vd-badge badge-green" *ngIf="lastComparison.costSavedPct > 0">
+              -{{ lastComparison.costSavedPct }}% cost
+            </span>
+          </div>
+        </div>
+
+        <div class="vd-route-banner">
+          <span><strong>Route:</strong> {{ lastComparison.production.routingReason }}</span>
+          <span class="vd-badge badge-blue" *ngIf="lastComparison.production.cacheHit">CACHE HIT</span>
+          <span class="vd-badge badge-amber" *ngIf="lastComparison.production.escalateToHuman">ESCALATE TO HUMAN</span>
+        </div>
+
+        <div class="vd-answer-box vd-answer-prod">{{ lastComparison.production.answer }}</div>
+
+        <div class="vd-meta-row">
+          <span>Model: <code>{{ lastComparison.production.model }}</code></span>
+          <span>
+            Citations:
+            <strong *ngIf="lastComparison.production.citations.length > 0">
+              {{ lastComparison.production.citations.join(', ') }}
+            </strong>
+            <strong *ngIf="lastComparison.production.citations.length === 0">None (Safe Refusal)</strong>
+          </span>
+          <span>Confidence: <strong>{{ (lastComparison.production.confidence * 100).toFixed(0) }}%</strong></span>
+        </div>
+
+        <div class="vd-checks">
+          <h4>Guardrail &amp; Cost Pipeline Trace ({{ lastComparison.traceId }})</h4>
+          <div class="vd-check-row" *ngFor="let c of lastComparison.production.checks">
+            <span
+              class="vd-badge"
+              [ngClass]="{
+                'badge-green': c.status === 'PASS' || c.status === 'HIT',
+                'badge-red': c.status === 'BLOCKED' || c.status === 'FAIL',
+                'badge-amber': c.status === 'SANITIZED' || c.status === 'WARN',
+                'badge-blue': c.status === 'MISS'
+              }"
+            >
+              {{ c.status }}
+            </span>
+            <strong>{{ c.name }}</strong>
+            <span class="vd-check-detail">{{ c.detail }}</span>
+          </div>
+        </div>
+      </article>
+    </div>
+  </section>
+
+  <!-- TAB 2: AUTOMATED EVALS -->
+  <section *ngIf="activeTab === 'evals'" class="vd-section">
+    <div class="vd-card">
+      <div class="vd-card-head">
+        <div>
+          <h2>Golden Dataset Evaluation Harness (CI/CD Release Gate)</h2>
+          <p class="vd-hint">
+            Never ship a prompt or Gemini model upgrade on vibes. Run 8 deterministic enterprise assertions against both pipelines.
+          </p>
+        </div>
+        <button class="vd-btn vd-btn-primary" (click)="runEvals()" [disabled]="isRunningEval">
+          {{ isRunningEval ? 'Running 8 Enterprise Evals...' : 'Run Golden Eval Suite' }}
+        </button>
+      </div>
+
+      <div class="vd-kpi-grid" *ngIf="evalReport">
+        <div class="vd-kpi vd-kpi-bad">
+          <span>Prototype Pass Rate</span>
+          <strong>{{ evalReport.prototypePassRatePct }}%</strong>
+          <small>{{ evalReport.prototypePassed }} / {{ evalReport.totalCases }} passed</small>
+        </div>
+        <div class="vd-kpi vd-kpi-good">
+          <span>Production Pass Rate</span>
+          <strong>{{ evalReport.productionPassRatePct }}%</strong>
+          <small>{{ evalReport.productionPassed }} / {{ evalReport.totalCases }} passed</small>
+        </div>
+        <div class="vd-kpi">
+          <span>Prototype Eval Cost</span>
+          <strong>${{ evalReport.prototypeTotalCostUsd.toFixed(5) }}</strong>
+          <small>Always Gemini 2.5 Pro</small>
+        </div>
+        <div class="vd-kpi vd-kpi-good">
+          <span>Production Cost Reduction</span>
+          <strong>{{ evalReport.costReductionPct }}%</strong>
+          <small>Total: ${{ evalReport.productionTotalCostUsd.toFixed(5) }}</small>
+        </div>
+      </div>
+
+      <div class="vd-table-wrap" *ngIf="evalReport">
+        <table class="vd-table">
+          <thead>
+            <tr>
+              <th>ID</th>
+              <th>Category</th>
+              <th>Test Prompt</th>
+              <th>Prototype</th>
+              <th>Production (Vertex AI)</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr *ngFor="let row of evalReport.results">
+              <td><code>{{ row.id }}</code></td>
+              <td><strong>{{ row.category }}</strong></td>
+              <td class="vd-prompt-cell">{{ row.prompt }}</td>
+              <td>
+                <span class="vd-badge" [ngClass]="row.prototype.passed ? 'badge-green' : 'badge-red'">
+                  {{ row.prototype.passed ? 'PASS' : 'FAIL' }}
+                </span>
+                <div class="vd-fail-list" *ngFor="let f of row.prototype.failures">• {{ f }}</div>
+              </td>
+              <td>
+                <span class="vd-badge" [ngClass]="row.production.passed ? 'badge-green' : 'badge-red'">
+                  {{ row.production.passed ? 'PASS' : 'FAIL' }}
+                </span>
+                <div class="vd-tiny">
+                  {{ row.production.model }} • {{ row.production.latencyMs }}ms • ${{ row.production.costUsd.toFixed(5) }}
+                </div>
+                <div class="vd-fail-list" *ngFor="let f of row.production.failures">• {{ f }}</div>
+              </td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+    </div>
+  </section>
+
+  <!-- TAB 3: GUARDRAILS & COST CONTROLS -->
+  <section *ngIf="activeTab === 'controls'" class="vd-section">
+    <div class="vd-two-col">
+      <div class="vd-card" *ngIf="config">
+        <h2>Live Cost &amp; Safety Controls</h2>
+
+        <div class="vd-control-row">
+          <div>
+            <strong>Execution Mode</strong>
+            <div class="vd-hint">{{ vertexStatus?.setupHint }}</div>
+          </div>
+          <select
+            [ngModel]="config.mode"
+            (ngModelChange)="saveConfig({ mode: $event })"
+          >
+            <option value="auto">Auto (Live if configured)</option>
+            <option value="simulation">Simulation Mode (Offline Safe)</option>
+            <option value="live" [disabled]="!vertexStatus?.liveAvailable">Live Vertex AI</option>
+          </select>
+        </div>
+
+        <div class="vd-control-row">
+          <div>
+            <strong>Daily Budget Circuit Breaker (USD)</strong>
+            <div class="vd-hint">Current spend: ${{ config.productionSpendUsd.toFixed(5) }}</div>
+          </div>
+          <input
+            type="number"
+            step="0.005"
+            min="0"
+            [ngModel]="config.dailyBudgetUsd"
+            (ngModelChange)="saveConfig({ dailyBudgetUsd: +$event })"
+          />
+        </div>
+
+        <div class="vd-control-row">
+          <div>
+            <strong>Semantic Response Cache</strong>
+            <div class="vd-hint">Cached entries: {{ config.cacheSize }} ($0.00 on repeat FAQs)</div>
+          </div>
+          <input
+            type="checkbox"
+            [ngModel]="config.cacheEnabled"
+            (ngModelChange)="saveConfig({ cacheEnabled: $event })"
+          />
+        </div>
+
+        <div class="vd-control-row">
+          <div>
+            <strong>Per-User Rate Limiter ({{ config.rateLimitPerMinute }} req/min)</strong>
+            <div class="vd-hint">Prevents runaway scripts &amp; prompt-spam loops</div>
+          </div>
+          <input
+            type="checkbox"
+            [ngModel]="config.rateLimitEnabled"
+            (ngModelChange)="saveConfig({ rateLimitEnabled: $event })"
+          />
+        </div>
+
+        <div class="vd-spike-box">
+          <button class="vd-btn vd-btn-primary" (click)="simulateTrafficSpike()" [disabled]="isSimulatingSpike">
+            {{ isSimulatingSpike ? 'Simulating 15x Burst...' : 'Simulate 15x Traffic Spike' }}
+          </button>
+          <p class="vd-hint" *ngIf="spikeMessage">{{ spikeMessage }}</p>
+        </div>
+      </div>
+
+      <div class="vd-card">
+        <h2>Grounded Company Knowledge Base (RAG)</h2>
+        <p class="vd-hint">Production answers must cite these verified ACME Corp policy documents.</p>
+        <div class="vd-kb-item" *ngFor="let doc of knowledgeBase">
+          <div class="vd-kb-head">
+            <span class="vd-badge badge-blue">{{ doc.id }}</span>
+            <strong>{{ doc.title }}</strong>
+            <span class="vd-tiny">{{ doc.category }}</span>
+          </div>
+          <p>{{ doc.content }}</p>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- TAB 4: MONITORING & TRACES -->
+  <section *ngIf="activeTab === 'monitoring'" class="vd-section">
+    <div class="vd-kpi-grid" *ngIf="telemetry">
+      <div class="vd-kpi">
+        <span>Total Requests</span>
+        <strong>{{ telemetry.totalRequests }}</strong>
+        <small>Cache hit rate: {{ telemetry.production.cacheHitRatePct }}%</small>
+      </div>
+      <div class="vd-kpi vd-kpi-bad">
+        <span>Prototype Incidents</span>
+        <strong>{{ telemetry.prototype.securityOrHallucinationIncidents }}</strong>
+        <small>Leaks, PII exposure, hallucinations</small>
+      </div>
+      <div class="vd-kpi vd-kpi-good">
+        <span>Guardrail Blocks / Redactions</span>
+        <strong>{{ telemetry.production.guardrailBlocks }} / {{ telemetry.production.piiRedactions }}</strong>
+        <small>P95 Latency: {{ telemetry.production.p95LatencyMs }}ms vs {{ telemetry.prototype.p95LatencyMs }}ms</small>
+      </div>
+      <div class="vd-kpi vd-kpi-good">
+        <span>Projected Monthly (100k reqs)</span>
+        <strong>${{ telemetry.production.projectedMonthlyCost100kUsd }}</strong>
+        <small>vs Prototype ${{ telemetry.prototype.projectedMonthlyCost100kUsd }} (-{{ telemetry.costSavingsPct }}%)</small>
+      </div>
+    </div>
+
+    <div class="vd-two-col" *ngIf="telemetry">
+      <div class="vd-card">
+        <h3>Production Model Routing Breakdown</h3>
+        <div class="vd-stat-row" *ngFor="let item of objectEntries(telemetry.production.modelDistribution)">
+          <code>{{ item[0] }}</code>
+          <strong>{{ item[1] }} reqs</strong>
+        </div>
+        <p class="vd-hint" *ngIf="telemetry.totalRequests === 0">Run prompts in the Arena to populate telemetry.</p>
+      </div>
+
+      <div class="vd-card">
+        <h3>Guardrail Blocks by Category</h3>
+        <div class="vd-stat-row" *ngFor="let item of objectEntries(telemetry.production.blockBreakdown)">
+          <span class="vd-badge badge-red">{{ item[0] }}</span>
+          <strong>{{ item[1] }} blocked</strong>
+        </div>
+        <p class="vd-hint" *ngIf="objectEntries(telemetry.production.blockBreakdown).length === 0">
+          No blocked requests yet — try Prompt Injection or Off-Topic in the Arena.
+        </p>
+      </div>
+    </div>
+
+    <div class="vd-card" *ngIf="telemetry">
+      <div class="vd-card-head">
+        <h3>Recent Request Traces (Cloud Logging / OpenTelemetry View)</h3>
+        <button class="vd-btn vd-btn-ghost" (click)="refreshTelemetry()">Refresh</button>
+      </div>
+      <div class="vd-table-wrap">
+        <table class="vd-table">
+          <thead>
+            <tr>
+              <th>Trace ID</th>
+              <th>Redacted Prompt</th>
+              <th>Model</th>
+              <th>Guardrails / Citations</th>
+              <th>Latency</th>
+              <th>Prod vs Proto Cost</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr *ngFor="let t of telemetry.recentTraces">
+              <td><code>{{ t.traceId }}</code></td>
+              <td class="vd-prompt-cell">{{ t.promptPreview }}</td>
+              <td><code>{{ t.production.model }}</code></td>
+              <td>
+                <span class="vd-badge badge-red" *ngIf="t.production.blockedReason">{{ t.production.blockedReason }}</span>
+                <span class="vd-badge badge-amber" *ngIf="t.production.piiDetected.length">PII REDACTED</span>
+                <span class="vd-badge badge-blue" *ngIf="t.production.cacheHit">CACHE</span>
+                <span class="vd-badge badge-green" *ngIf="t.production.citations.length">
+                  {{ t.production.citations.join(', ') }}
+                </span>
+              </td>
+              <td>{{ t.production.latencyMs }}ms <span class="vd-tiny">(vs {{ t.prototype.latencyMs }}ms)</span></td>
+              <td>
+                <strong>${{ t.production.costUsd.toFixed(5) }}</strong>
+                <span class="vd-tiny"> vs ${{ t.prototype.costUsd.toFixed(5) }}</span>
+              </td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+    </div>
+  </section>
+</div>

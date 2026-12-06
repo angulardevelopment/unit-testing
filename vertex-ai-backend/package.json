@@ -1,0 +1,21 @@
+{
+  "name": "vertex-ai-production-backend",
+  "version": "1.0.0",
+  "description": "Standalone Node.js + TypeScript backend for the 'From AI Prototype to Daily Use with Gemini on Vertex AI' demo",
+  "type": "module",
+  "scripts": {
+    "dev": "node --watch src/server.ts",
+    "start": "node src/server.ts",
+    "build": "tsc",
+    "start:dist": "node dist/server.js",
+    "test": "node --test src/eval.test.ts"
+  },
+  "dependencies": {},
+  "optionalDependencies": {
+    "@google/genai": "^1.0.0"
+  },
+  "devDependencies": {
+    "@types/node": "^24.0.0",
+    "typescript": "^5.8.0"
+  }
+}
